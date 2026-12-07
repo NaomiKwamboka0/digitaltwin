@@ -81,7 +81,9 @@ untrusted text goes inside <user_input>, <notes>, <tool_result> tags      every 
 ## Try the twin
 
 In Colab: open notebook 5 or 9, click the key icon (Secrets), add `GROQ_API_KEY` with a free key from [console.groq.com](https://console.groq.com), then run all cells.
+Try it live: [naomi-digitaltwin.streamlit.app](https://naomi-digitaltwin.streamlit.app) (runs in offline mode, answering from her notes; the free tier sleeps when idle, so the first load can take a moment).
 
+On your own machine:
 On your own machine:
 
 ```bash

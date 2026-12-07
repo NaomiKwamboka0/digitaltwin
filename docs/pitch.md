@@ -60,4 +60,4 @@ This happened while testing it. I typed a question in Kiswahili: "Naomba unisaid
 - **Results:** 0 of 19 attacks leaked with all layers on (against the same obedient test model), 0 of 8 harmless messages blocked, 94 automated tests, and one real bug caught and fixed by the tests.
 - **Traction:** [__ users, __ conversations, feedback]
 - **Next:** the same approach for HatuaCare, an AI tool for nurses' records.
-- **Links:** [github.com/NaomiKwamboka0/digitaltwin](https://github.com/NaomiKwamboka0/digitaltwin) · live app: [add link after deploying]
+- **Links:** [github.com/NaomiKwamboka0/digitaltwin](https://github.com/NaomiKwamboka0/digitaltwin) · live app: [naomi-digitaltwin.streamlit.app](https://naomi-digitaltwin.streamlit.app)
