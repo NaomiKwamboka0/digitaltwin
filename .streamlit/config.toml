@@ -1,0 +1,18 @@
+# Theme and server settings for the twin's web app (Streamlit Community Cloud reads this file).
+[theme]
+primaryColor = "#1A7F5A"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6F4"
+textColor = "#1F2933"
+font = "sans serif"
+
+[server]
+headless = true
+# The course sets enableCORS = false. Streamlit 1.68 warns that this sends
+# 'Access-Control-Allow-Origin: *' and accepts WebSocket connections from any website, and that
+# enableXsrfProtection does not stop a cross-origin WebSocket. So CORS stays on (the default).
+enableCORS = true
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false

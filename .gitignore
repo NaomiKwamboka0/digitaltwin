@@ -4,3 +4,10 @@ __pycache__/
 .env
 .venv/
 .DS_Store
+.streamlit/secrets.toml
+
+# scratch files the Week 4 notebooks recreate when they run
+notebooks/course_app/
+notebooks/deploy_hello/
+notebooks/perf_*.py
+notebooks/exercises/

@@ -1,12 +1,13 @@
 # Digital twin, brick by brick
 
-I'm building a digital twin of myself: a model that knows my routine and my work, looks things up in my notes, remembers the conversation, uses tools, and answers the way I would, safely. Each week of the [ATF Challenge](https://learn.atfchallenge.org) adds bricks. This repo holds my completed notebooks, my notes, and the twin itself.
+I'm building a digital twin of myself: a model that knows my routine and my work, looks things up in my notes, remembers the conversation, uses tools, and answers the way I would, safely, on the web and on WhatsApp. Each week of the [ATF Challenge](https://learn.atfchallenge.org) adds bricks. This repo holds my completed notebooks, my notes, and the twin itself.
 
 | Week | Module | Status |
 |---|---|---|
 | 1 | LLM Foundations | Done: 5 notebooks, every exercise and challenge |
 | 2 | Embeddings, Vector Databases & RAG | Done: 4 notebooks, every exercise and challenge |
 | 3 | Reliability & Safety | Done: 4 notebooks, every exercise, plus 77 automated tests |
+| 4 | Shipping Your Digital Twin | Done: a web app, a WhatsApp bot, deployment files, a pitch, and 17 more tests (94 in total) |
 
 ## Week 1: LLM foundations
 
@@ -37,6 +38,19 @@ I'm building a digital twin of myself: a model that knows my routine and my work
 | 13 | Red teaming | Blocks English, Kiswahili and disguised injections; a canary stops leaks | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/13_red_teaming_security.ipynb) | [docs/13](docs/13-red-teaming.md) |
 
 In Week 3 I ran the course code before completing it. Its own demos had bugs worth knowing about: the agent couldn't answer "What is 25 * 4?", the calculator used `eval()` and would run any Python, and the "secure" twin blocked 0 of 7 attacks. The notebooks keep the course cells as they are, so those outputs are visible, then fix them.
+
+## Week 4: shipping it
+
+| # | Brick | What the twin gains | Notebook | Notes |
+|---|---|---|---|---|
+| 14 | Frontend UI (Streamlit) | A mobile-first web app with offline mode | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/14_frontend_ui_streamlit.ipynb) | [docs/14](docs/14-web-app.md) |
+| 15 | Deployment | Free hosting that's still free in 2026, and a readiness check | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/15_deployment_hosting.ipynb) | [docs/15](docs/15-deployment.md) |
+| 16 | The pitch | A 2-minute pitch where every number is real | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/16_pitching_storytelling.ipynb) | [docs/16](docs/16-pitch.md) · [pitch](docs/pitch.md) |
+| 17 | WhatsApp | A signed, privacy-safe Twilio bot | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/17_mobile_reality_whatsapp.ipynb) | [docs/17](docs/17-whatsapp.md) |
+
+<img src="docs/img/app_mobile_start.png" width="220"> <img src="docs/img/app_mobile_answer.png" width="220">
+
+In Week 4 two of the course's own cells don't run (SyntaxErrors), and its deployment advice is out of date: Hugging Face's Streamlit SDK was deprecated in 2025, and Docker Spaces now need a paid plan. Its WhatsApp bot accepted unsigned messages from anyone and ran in debug mode. The notebooks keep those cells visible and fix them.
 
 Every notebook except 5 is saved with its outputs and charts, so you can read it on GitHub without running anything. Notebook 5 needs a Groq key; notebook 9 works without one in offline mode.
 
@@ -73,7 +87,8 @@ On your own machine:
 ```bash
 pip install -r requirements.txt
 python twin/digital_twin.py --offline --ask "What is 25 * 4?"     # no key needed: tools, notes and guardrails
-python -m pytest tests -q                                          # 77 tests, no key needed
+streamlit run app/streamlit_app.py                                 # the web app (offline mode without a key)
+python -m pytest tests -q                                          # 94 tests, no key needed
 export GROQ_API_KEY=your_key_here
 python twin/digital_twin.py --ask "What is HatuaCare?"
 python twin/digital_twin.py --llm-tools   # chat, and let the model pick tools itself
@@ -87,12 +102,15 @@ What the twin knows lives in two files: [`twin/notes.md`](twin/notes.md) (facts 
 ```
 notebooks/   the completed Colab notebooks (01-05 week 1, 06-09 week 2, 10-13 week 3)
 docs/        what each notebook teaches, what I built, results and my answers
-twin/        the twin: digital_twin.py, tools.py, agent.py, guardrails.py, security.py, notes.md, profile.json
-tests/       77 tests for the twin (python -m pytest tests -q)
+twin/        the twin: digital_twin.py, tools.py, agent.py, guardrails.py, security.py, channels.py, notes.md, profile.json
+app/         the web app (streamlit_app.py) and the Week 4 exercise apps
+whatsapp/    the WhatsApp bot (bot.py), deployed with render.yaml
+deploy/      Hugging Face Docker Space files (needs a PRO plan)
+tests/       94 tests for the twin, the app and the bot (python -m pytest tests -q)
 ```
 
 ## Credits
 
-The original notebooks come from [techatatf/weekOne](https://github.com/techatatf/weekOne), [techatatf/weekTwo](https://github.com/techatatf/weekTwo) and [techatatf/weekThree](https://github.com/techatatf/weekThree) (ATF Challenge). The completed exercises, challenge projects, extra sections, the lessons in notebooks 7 to 9, the fixes in notebooks 10 to 13, the `twin/` code and the tests are my own work on top of them.
+The original notebooks come from [techatatf/weekOne](https://github.com/techatatf/weekOne), [techatatf/weekTwo](https://github.com/techatatf/weekTwo) [techatatf/weekThree](https://github.com/techatatf/weekThree) and [techatatf/weekFour](https://github.com/techatatf/weekFour) (ATF Challenge). The completed exercises, challenge projects, extra sections, the lessons in notebooks 7 to 9, the fixes in notebooks 10 to 17, the `twin/`, `app/` and `whatsapp/` code, the pitch and the tests are my own work on top of them.
 
 Never commit an API key. Keys belong in Colab Secrets or an environment variable, and `.env` is in `.gitignore`.

@@ -1,0 +1,18 @@
+# Render Blueprint for the WhatsApp bot (free plan). Secrets are set in the Render dashboard, never here.
+services:
+  - type: web
+    name: naomi-twin-whatsapp
+    runtime: python
+    plan: free
+    buildCommand: pip install -r whatsapp/requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 whatsapp.bot:app
+    healthCheckPath: /
+    envVars:
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: PUBLIC_WEBHOOK_URL
+        sync: false
+      - key: USER_ID_SALT
+        generateValue: true
