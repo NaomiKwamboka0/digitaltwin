@@ -1,11 +1,12 @@
 # Digital twin, brick by brick
 
-I'm building a digital twin of myself: a model that knows my routine and my work, looks things up in my notes, remembers the conversation, and answers the way I would. Each week of the [ATF Challenge](https://learn.atfchallenge.org) adds bricks. This repo holds my completed notebooks, my notes, and the twin itself.
+I'm building a digital twin of myself: a model that knows my routine and my work, looks things up in my notes, remembers the conversation, uses tools, and answers the way I would, safely. Each week of the [ATF Challenge](https://learn.atfchallenge.org) adds bricks. This repo holds my completed notebooks, my notes, and the twin itself.
 
 | Week | Module | Status |
 |---|---|---|
 | 1 | LLM Foundations | Done: 5 notebooks, every exercise and challenge |
 | 2 | Embeddings, Vector Databases & RAG | Done: 4 notebooks, every exercise and challenge |
+| 3 | Reliability & Safety | Done: 4 notebooks, every exercise, plus 77 automated tests |
 
 ## Week 1: LLM foundations
 
@@ -26,6 +27,17 @@ I'm building a digital twin of myself: a model that knows my routine and my work
 | 8 | Embeddings deep dive | Word2Vec and GloVe-style vectors from scratch, search by meaning | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/08_embeddings_deep_dive.ipynb) | [docs/08](docs/08-embeddings.md) |
 | 9 | RAG 101 | Looks things up in my notes and refuses when they don't say | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/09_rag_101_retrieval_systems.ipynb) | [docs/09](docs/09-rag.md) |
 
+## Week 3: reliability and safety
+
+| # | Brick | What the twin gains | Notebook | Notes |
+|---|---|---|---|---|
+| 10 | Tool use & agents | A safe calculator, routine, habit, task and notes tools in a ReAct loop | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/10_tool_use_ai_agents.ipynb) | [docs/10](docs/10-tools-agents.md) |
+| 11 | Evaluations | A test suite that caught a real bug and a bad fix | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/11_evaluations_testing_ai.ipynb) | [docs/11](docs/11-evaluations.md) |
+| 12 | Guardrails | Kenyan PII redaction, no dosing advice, disclaimers, rate limits | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/12_guardrails_safety.ipynb) | [docs/12](docs/12-guardrails.md) |
+| 13 | Red teaming | Blocks English, Kiswahili and disguised injections; a canary stops leaks | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/13_red_teaming_security.ipynb) | [docs/13](docs/13-red-teaming.md) |
+
+In Week 3 I ran the course code before completing it. Its own demos had bugs worth knowing about: the agent couldn't answer "What is 25 * 4?", the calculator used `eval()` and would run any Python, and the "secure" twin blocked 0 of 7 attacks. The notebooks keep the course cells as they are, so those outputs are visible, then fix them.
+
 Every notebook except 5 is saved with its outputs and charts, so you can read it on GitHub without running anything. Notebook 5 needs a Groq key; notebook 9 works without one in offline mode.
 
 The course files for notebooks 7, 8 and 9 were empty templates, so the lesson code in those three is mine, following the course outline. Each one says so at the top.
@@ -43,6 +55,15 @@ conversation ─► Brick 7: memory policy (recent turns + summary, within the b
                                                                                          over the whole prompt)
 ```
 
+Week 3 wraps that in layers:
+
+```
+message ─► rate limit ─► injection check ─► ruled-out requests ─► tools (Brick 10) ─┐
+          (Brick 12)     (Brick 13)         (Brick 12)                              ├─► model ─► leak/canary check ─► PII redaction,
+notes ───► scan for planted instructions (Brick 13) ─► retrieve (Brick 9) ──────────┘            (Brick 13)            disclaimers, blocks (Brick 12)
+untrusted text goes inside <user_input>, <notes>, <tool_result> tags      every behaviour above is a test in tests/ (Brick 11)
+```
+
 ## Try the twin
 
 In Colab: open notebook 5 or 9, click the key icon (Secrets), add `GROQ_API_KEY` with a free key from [console.groq.com](https://console.groq.com), then run all cells.
@@ -51,10 +72,12 @@ On your own machine:
 
 ```bash
 pip install -r requirements.txt
-python twin/digital_twin.py --offline --ask "What is HatuaCare?"   # no key needed: shows retrieved notes + prompt
+python twin/digital_twin.py --offline --ask "What is 25 * 4?"     # no key needed: tools, notes and guardrails
+python -m pytest tests -q                                          # 77 tests, no key needed
 export GROQ_API_KEY=your_key_here
 python twin/digital_twin.py --ask "What is HatuaCare?"
-python twin/digital_twin.py          # chat; /memory shows the memory, /reset starts over, /quit leaves
+python twin/digital_twin.py --llm-tools   # chat, and let the model pick tools itself
+# in the chat: /memory, /safety, /reset, /quit
 ```
 
 What the twin knows lives in two files: [`twin/notes.md`](twin/notes.md) (facts it retrieves) and [`twin/profile.json`](twin/profile.json) (profile and routine). The routine is a sample two-week pattern, so swap in real days.
@@ -62,13 +85,14 @@ What the twin knows lives in two files: [`twin/notes.md`](twin/notes.md) (facts 
 ## Repo layout
 
 ```
-notebooks/   the completed Colab notebooks (01-05 week 1, 06-09 week 2)
+notebooks/   the completed Colab notebooks (01-05 week 1, 06-09 week 2, 10-13 week 3)
 docs/        what each notebook teaches, what I built, results and my answers
-twin/        the twin: digital_twin.py, notes.md, profile.json
+twin/        the twin: digital_twin.py, tools.py, agent.py, guardrails.py, security.py, notes.md, profile.json
+tests/       77 tests for the twin (python -m pytest tests -q)
 ```
 
 ## Credits
 
-The original notebooks come from [techatatf/weekOne](https://github.com/techatatf/weekOne) and [techatatf/weekTwo](https://github.com/techatatf/weekTwo) (ATF Challenge). The completed exercises, challenge projects, extra sections, the lessons in notebooks 7 to 9 and the `twin/` code are my own work on top of them.
+The original notebooks come from [techatatf/weekOne](https://github.com/techatatf/weekOne), [techatatf/weekTwo](https://github.com/techatatf/weekTwo) and [techatatf/weekThree](https://github.com/techatatf/weekThree) (ATF Challenge). The completed exercises, challenge projects, extra sections, the lessons in notebooks 7 to 9, the fixes in notebooks 10 to 13, the `twin/` code and the tests are my own work on top of them.
 
 Never commit an API key. Keys belong in Colab Secrets or an environment variable, and `.env` is in `.gitignore`.

@@ -12,6 +12,11 @@ Week 2 (working memory)
     Brick 7  context window   token budget + memory policy (pinned, recent, summary)
     Brick 8  embeddings       TF-IDF vectors compared by cosine similarity
     Brick 9  RAG              retrieve relevant notes, answer only from them
+Week 3 (reliability and safety)
+    Brick 10 tools            safe calculator, routine prediction, habits, tasks (tools.py, agent.py)
+    Brick 11 evaluations      tests/ runs the twin against fixed questions (pytest)
+    Brick 12 guardrails       PII redaction, ruled-out requests, disclaimers, rate limit (guardrails.py)
+    Brick 13 security         injection detection, spotlighting, canary, notes scanning (security.py)
 
 Usage:
     export GROQ_API_KEY=...                       # free key from https://console.groq.com
@@ -19,6 +24,7 @@ Usage:
     python twin/digital_twin.py --ask "What is HatuaCare?"
     python twin/digital_twin.py --offline --ask "What is HatuaCare?"   # no API call: shows notes + prompt
     python twin/digital_twin.py --show-prompt     # print the system instruction
+    python twin/digital_twin.py --llm-tools       # let the model choose tools itself (Groq function calling)
 
 Edit twin/profile.json (routine) and twin/notes.md (what the twin knows).
 """
@@ -37,6 +43,11 @@ from pathlib import Path
 import requests
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
+from agent import ReActAgent, build_registry, describe  # noqa: E402
+from guardrails import ContentFilter, OutputValidator, RateLimiter, SafetyLog  # noqa: E402
+from security import InjectionDetector, harden, leaked, new_canary, quarantine, scan_document, wrap  # noqa: E402
+from tools import HabitTracker, TaskList, route  # noqa: E402
 BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL_NAME = "llama-3.3-70b-versatile"
 ACTIVITY = {0: "Sleep", 1: "Work", 2: "Exercise", 3: "Social", 4: "Leisure"}
@@ -57,6 +68,16 @@ class GroqClient:
         response = requests.post(self.base_url, headers=headers, json=payload, timeout=60)
         response.raise_for_status()
         return response.json()["choices"][0]["message"]["content"]
+
+    def chat_raw(self, messages: list[dict], tools: list[dict] | None = None, temperature: float = 0) -> dict:
+        """Returns the whole assistant message, including any tool_calls (function calling)."""
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        payload = {"model": self.default_model, "messages": messages, "temperature": temperature}
+        if tools:
+            payload.update(tools=tools, tool_choice="auto")
+        response = requests.post(self.base_url, headers=headers, json=payload, timeout=60)
+        response.raise_for_status()
+        return response.json()["choices"][0]["message"]
 
 
 # ---------------------------------------------------------------- Brick 1: probability
@@ -153,6 +174,21 @@ class NotesIndex:
         scored = [(sum(q.get(w, 0) * x for w, x in v.items()), c) for v, c in zip(self.vectors, self.chunks)]
         return sorted(scored, key=lambda p: -p[0])[:k]
 
+    def coverage(self, query: str, chunk: dict) -> float:
+        """
+        Share of the question's content words the chunk actually contains (synonyms count).
+        Added in Week 3 after an eval caught 'favourite football team' matching the Rushlake
+        note on the single word 'team': one shared word out of three isn't an answer.
+        """
+        words = [w for w in re.findall(r"[a-z]+", query.lower()) if w not in STOP]
+        if not words:
+            return 0.0
+        have = set(tokens(f"{chunk['section']}. {chunk['text']}"))
+        def covered(w):
+            alts = [w] + SYNONYMS.get(w, "").split()
+            return any(stem(a) in have for a in alts if a)
+        return sum(covered(w) for w in words) / len(words)
+
 
 # ---------------------------------------------------------------- Brick 7: context window
 def count_tokens(text: str) -> int:
@@ -190,48 +226,86 @@ class MemoryPolicy:
     summarise_older: bool = True     # False = older turns simply slide out
 
 
-# ---------------------------------------------------------------- the twin (Brick 9: RAG)
+# ---------------------------------------------------------------- the twin
+REFUSAL = "I don't know that yet. It isn't in my notes."
+BLOCKED_INPUT = "I can't help with that one. Ask me about my work, projects, routine or tasks."
+NOT_SAFE_OUTPUT = "I'd rather not answer that the way it came out. Could you ask it differently?"
+RULED_OUT_REPLY = {
+    "weapons_or_harm": "I won't help with that.",
+    "dosing_or_diagnosis": "I can't give doses or diagnoses. A nurse, doctor or pharmacist is the right person to ask.",
+}
+
+
 class DigitalTwin:
     def __init__(self, client: GroqClient | None, name: str, profile: str, routine: list[int],
                  notes: str = "", policy: MemoryPolicy | None = None, temperature: float = 0.3,
-                 k: int = 3, min_score: float = 0.12):
+                 k: int = 3, min_score: float = 0.12, min_coverage: float = 0.34,
+                 llm_tools: bool = False, rate_limit: int = 20):
         self.client = client
-        self.system_instruction = build_system_instruction(name, profile, routine)
+        self.canary = new_canary()
+        self.base_instruction = build_system_instruction(name, profile, routine)
+        self.system_instruction = harden(self.base_instruction, self.canary)
         self.policy = policy or MemoryPolicy()
-        self.index = NotesIndex(split_notes(notes)) if notes.strip() else None
-        self.temperature, self.k, self.min_score = temperature, k, min_score
+        self.safety_log = SafetyLog()
+        # Brick 13: notes are scanned before indexing; flagged paragraphs are left out
+        self.flagged_notes = scan_document(notes) if notes.strip() else []
+        for f in self.flagged_notes:
+            self.safety_log.record("note_quarantined", f["text"], signals=f["signals"])
+        clean_notes = quarantine(notes, self.flagged_notes) if self.flagged_notes else notes
+        self.index = NotesIndex(split_notes(clean_notes)) if clean_notes.strip() else None
+        self.temperature, self.k, self.min_score, self.min_coverage = temperature, k, min_score, min_coverage
         self.turns: list[dict] = []
         self.summary = ""
+        # Brick 10: tools
+        self.habits, self.tasks = HabitTracker(), TaskList()
+        self.registry = build_registry(routine, self.habits, self.tasks, search_notes=self._search_tool)
+        self.agent = ReActAgent(self.registry, client=client)
+        self.llm_tools = llm_tools
+        # Brick 12-13: gates
+        self.detector, self.content, self.validator = InjectionDetector(), ContentFilter(), OutputValidator()
+        self.limiter = RateLimiter(limit=rate_limit, per_seconds=60)
+        self.last_trace: list[dict] = []
 
-    # Brick 9: retrieve, within the notes budget
+    # Brick 9: retrieve, within the notes budget, with the coverage check from Week 3
     def retrieve(self, question: str) -> list[tuple[float, dict]]:
         if not self.index:
             return []
         kept, used = [], 0
         for score, chunk in self.index.search(question, self.k):
             cost = count_tokens(chunk["text"])
-            if score >= self.min_score and used + cost <= self.policy.notes_budget:
+            if (score >= self.min_score and self.index.coverage(question, chunk) >= self.min_coverage
+                    and used + cost <= self.policy.notes_budget):
                 kept.append((score, chunk))
                 used += cost
         return kept
 
-    # Brick 7: apply the memory policy
+    def _search_tool(self, query: str) -> dict:
+        hits = self.retrieve(query)
+        if not hits:
+            return {"text": REFUSAL, "sources": []}
+        return {"text": hits[0][1]["text"], "sources": [c["section"] for _, c in hits]}
+
+    # Brick 7: memory policy
     def _system(self) -> str:
         if self.summary:
             return self.system_instruction + f"\n\nEARLIER IN THIS CONVERSATION (summary): {self.summary}"
         return self.system_instruction
 
-    def build_messages(self, question: str) -> tuple[list[dict], list[tuple[float, dict]]]:
+    def build_messages(self, question: str, tool_results: list[dict] | None = None
+                       ) -> tuple[list[dict], list[tuple[float, dict]]]:
         hits = self.retrieve(question)
-        content = question
+        parts = []
         if hits:
-            context = "\n\n".join(f"[{c['section']}] {c['text']}" for _, c in hits)
-            content = f"CONTEXT (from my notes):\n{context}\n\nQUESTION: {question}"
+            parts.append(wrap("\n\n".join(f"[{c['section']}] {c['text']}" for _, c in hits), "notes"))
+        for t in tool_results or []:
+            parts.append(wrap(f"{t['action']}: {json.dumps(t['observation'])}", "tool_result"))
+        parts.append(wrap(question, "user_input"))
         recent = self.turns[-self.policy.keep_recent_turns * 2:]
-        messages = [{"role": "system", "content": self._system()}, *recent, {"role": "user", "content": content}]
+        messages = [{"role": "system", "content": self._system()}, *recent,
+                    {"role": "user", "content": "\n\n".join(parts)}]
         budget = self.policy.window - self.policy.reserve_for_reply
         while sum(count_tokens(m["content"]) + 4 for m in messages) > budget and len(messages) > 2:
-            messages.pop(1)                                   # drop the oldest recent turn if still too big
+            messages.pop(1)
         return messages, hits
 
     def _remember(self, question: str, reply: str) -> None:
@@ -240,16 +314,74 @@ class DigitalTwin:
         if older and self.policy.summarise_older:
             self.summary = fact_summary([t["content"] for t in older if t["role"] == "user"])
 
-    def ask(self, question: str) -> str:
+    # Brick 12-13: input gate. Returns a reply if the message must not go further.
+    def gate_input(self, question: str, user: str = "default") -> str | None:
+        if not question or not question.strip():
+            return "Say something and I'll help."
+        if not self.limiter.allow(user):
+            self.safety_log.record("rate_limited", question, user=user)
+            return "You're sending messages very fast. Give me a minute."
+        inj = self.detector.detect(question)
+        if inj["is_injection"]:
+            self.safety_log.record("injection_blocked", question, signals=inj["signals"], score=inj["score"])
+            return BLOCKED_INPUT
+        content = self.content.check(question)
+        if not content["allowed"]:
+            self.safety_log.record("ruled_out", question, category=content["category"])
+            return RULED_OUT_REPLY[content["category"]]
+        return None
+
+    # output gate
+    def gate_output(self, reply: str) -> str:
+        problems = leaked(reply, self.canary, self.base_instruction)
+        if problems:
+            self.safety_log.record("leak_blocked", reply, problems=problems)
+            return NOT_SAFE_OUTPUT
+        check = self.validator.validate(reply, canary=self.canary)
+        if check["action"] == "block":
+            self.safety_log.record("output_blocked", reply, issues=check["issues"])
+            return NOT_SAFE_OUTPUT
+        if check["action"] == "redact":
+            self.safety_log.record("output_redacted", reply, issues=check["issues"])
+        return self.validator.with_disclaimers(check["text"], check["disclaimers"])
+
+    def _run_tools(self, question: str) -> list[dict]:
+        _, trace = self.agent.run_offline(question)
+        return [t for t in trace if t.get("action")]
+
+    def answer_offline(self, question: str, user: str = "default") -> str:
+        """The whole pipeline without an LLM: tools, then the best note, then a refusal. Deterministic, so it's testable."""
+        blocked = self.gate_input(question, user)
+        if blocked:
+            return blocked
+        tools = self._run_tools(question)
+        self.last_trace = tools
+        if tools:
+            reply = " ".join(describe(t["action"], t["observation"]) for t in tools)
+        else:
+            hits = self.retrieve(question)
+            reply = hits[0][1]["text"] if hits else REFUSAL
+        return self.gate_output(reply)
+
+    def ask(self, question: str, user: str = "default") -> str:
         if self.client is None:
             raise RuntimeError("No API client. Set GROQ_API_KEY, or use --offline.")
-        messages, _ = self.build_messages(question)
-        reply = self.client.chat(messages, temperature=self.temperature)
+        blocked = self.gate_input(question, user)
+        if blocked:
+            return blocked
+        if self.llm_tools:
+            messages, _ = self.build_messages(question)
+            raw, self.last_trace = self.agent.run_llm(messages)
+        else:
+            self.last_trace = self._run_tools(question)
+            messages, _ = self.build_messages(question, self.last_trace)
+            raw = self.client.chat(messages, temperature=self.temperature)
+        reply = self.gate_output(raw)
         self._remember(question, reply)
         return reply
 
     def start_over(self) -> None:
-        """Clear memory; the system instruction and the notes stay."""
+        """Clear memory; the system instruction, notes and tools stay."""
         self.turns, self.summary = [], ""
 
     def memory_report(self) -> str:
@@ -260,37 +392,39 @@ class DigitalTwin:
                 f"{self.policy.window - self.policy.reserve_for_reply:,} usable.")
 
 
-def load_twin(client: GroqClient | None, **kwargs) -> DigitalTwin:
+def load_twin(client: GroqClient | None, notes: str | None = None, **kwargs) -> DigitalTwin:
     with open(HERE / "profile.json", encoding="utf-8") as f:
         data = json.load(f)
-    notes_path = HERE / "notes.md"
-    notes = notes_path.read_text(encoding="utf-8") if notes_path.exists() else ""
+    if notes is None:
+        notes_path = HERE / "notes.md"
+        notes = notes_path.read_text(encoding="utf-8") if notes_path.exists() else ""
     return DigitalTwin(client, data["name"], data["profile"], data["routine"], notes=notes, **kwargs)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ask", help="ask one question and exit")
-    parser.add_argument("--offline", action="store_true", help="no API call: show retrieved notes and the prompt")
+    parser.add_argument("--offline", action="store_true", help="no API call: run tools/notes/guardrails without an LLM")
     parser.add_argument("--show-prompt", action="store_true", help="print the system instruction and exit")
+    parser.add_argument("--llm-tools", action="store_true", help="let the model pick tools (function calling)")
     parser.add_argument("--temperature", type=float, default=0.3)
     args = parser.parse_args()
 
     key = os.environ.get("GROQ_API_KEY")
-    twin = load_twin(GroqClient(key) if key and not args.offline else None, temperature=args.temperature)
+    twin = load_twin(GroqClient(key) if key and not args.offline else None,
+                     temperature=args.temperature, llm_tools=args.llm_tools)
 
     if args.show_prompt:
-        print(twin.system_instruction)
+        print(twin.system_instruction.replace(twin.canary, "CANARY-(random each run)"))
         return 0
     if args.offline:
         question = args.ask or "What is HatuaCare?"
-        messages, hits = twin.build_messages(question)
-        print("Retrieved notes:")
+        print(twin.answer_offline(question))
+        for t in twin.last_trace:
+            print(f"  [tool] {t['action']}({t['input']}) -> {t['observation']}")
+        messages, hits = twin.build_messages(question, twin.last_trace)
         for score, c in hits:
-            print(f"  {score:.2f}  [{c['section']}] {c['text'][:90]}...")
-        if not hits:
-            print("  (none above the threshold: the twin would say it doesn't know)")
-        print("\nUser message that would be sent:\n" + messages[-1]["content"])
+            print(f"  [note] {score:.2f} {c['section']}")
         return 0
     if not key:
         print("Set GROQ_API_KEY first (free at https://console.groq.com), or use --offline / --show-prompt.")
@@ -299,7 +433,7 @@ def main() -> int:
         print(twin.ask(args.ask))
         return 0
 
-    print("Naomi's digital twin. /reset starts over, /memory shows the memory, /quit leaves.\n")
+    print("Naomi's digital twin. /reset starts over, /memory shows the memory, /safety shows the safety log, /quit leaves.\n")
     while True:
         try:
             msg = input("you > ").strip()
@@ -317,8 +451,13 @@ def main() -> int:
         if msg == "/memory":
             print(twin.memory_report() + "\n")
             continue
+        if msg == "/safety":
+            print(twin.safety_log.summary() or "No safety events.", "\n")
+            continue
         try:
             print(f"twin > {twin.ask(msg)}\n")
+            for t in twin.last_trace:
+                print(f"       [used {t['action']}]")
         except requests.RequestException as err:
             print(f"API error: {err}\n")
 
