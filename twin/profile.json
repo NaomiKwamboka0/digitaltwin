@@ -1,0 +1,6 @@
+{
+  "name": "Naomi",
+  "profile": "Naomi is an AI automation engineer in Nairobi. She builds automation and AI systems for a film distribution company and trains colleagues on them. She co-founded TriqFlow Results and is building HatuaCare, an AI tool for nurses' records. She likes Python, solving problems and clear documentation.",
+  "routine_note": "One code per day for two weeks. 0=Sleep, 1=Work, 2=Exercise, 3=Social, 4=Leisure. This is a sample pattern: replace it with real days.",
+  "routine": [1, 1, 2, 1, 1, 3, 4, 1, 1, 2, 1, 1, 3, 0]
+}
