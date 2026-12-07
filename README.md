@@ -1,10 +1,13 @@
 # Digital twin, brick by brick
 
-I'm building a digital twin of myself: a model that knows my routine and my work, predicts what I'm likely to do next, and answers the way I would. Each week of the [ATF Challenge](https://learn.atfchallenge.org) adds a brick. This repo holds my completed notebooks, my notes, and the twin itself.
+I'm building a digital twin of myself: a model that knows my routine and my work, looks things up in my notes, remembers the conversation, and answers the way I would. Each week of the [ATF Challenge](https://learn.atfchallenge.org) adds bricks. This repo holds my completed notebooks, my notes, and the twin itself.
 
-**Week 1 (Module 1: LLM Foundations)** is done: five notebooks, every exercise and challenge project completed.
+| Week | Module | Status |
+|---|---|---|
+| 1 | LLM Foundations | Done: 5 notebooks, every exercise and challenge |
+| 2 | Embeddings, Vector Databases & RAG | Done: 4 notebooks, every exercise and challenge |
 
-## The five bricks
+## Week 1: LLM foundations
 
 | # | Brick | What the twin gains | Notebook | Notes |
 |---|---|---|---|---|
@@ -12,45 +15,60 @@ I'm building a digital twin of myself: a model that knows my routine and my work
 | 2 | LLM anatomy: tokens & embeddings | Turns my description into vectors it can compare | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/02_llm_architecture_anatomy.ipynb) | [docs/02](docs/02-llm-anatomy.md) |
 | 3 | Transformer & attention | Uses context to work out meaning (bank = river) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/03_transformer_attention.ipynb) | [docs/03](docs/03-transformer-attention.md) |
 | 4 | Prompt engineering | Gets a system instruction: role, knowledge, constraints, tone | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/04_prompting_techniques.ipynb) | [docs/04](docs/04-prompt-engineering.md) |
-| 5 | Universal API components | Talks through a real LLM (Groq), with memory | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/05_universal_api_components.ipynb) | [docs/05](docs/05-universal-api-components.md) |
+| 5 | Universal API components | Talks through a real LLM (Groq) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/05_universal_api_components.ipynb) | [docs/05](docs/05-universal-api-components.md) |
 
-Notebooks 1 to 4 are saved with their outputs and charts, so you can read them on GitHub without running anything. Notebook 5 calls the Groq API, so it needs a key (see below).
+## Week 2: the twin's working memory
+
+| # | Brick | What the twin gains | Notebook | Notes |
+|---|---|---|---|---|
+| 6 | String surgery: text processing | Clean, extract and chunk messy text | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/06_string_surgery_text_processing.ipynb) | [docs/06](docs/06-text-processing.md) |
+| 7 | Context window management | A token budget and a memory policy for long chats | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/07_context_window_management.ipynb) | [docs/07](docs/07-context-window.md) |
+| 8 | Embeddings deep dive | Word2Vec and GloVe-style vectors from scratch, search by meaning | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/08_embeddings_deep_dive.ipynb) | [docs/08](docs/08-embeddings.md) |
+| 9 | RAG 101 | Looks things up in my notes and refuses when they don't say | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NaomiKwamboka0/digitaltwin/blob/main/notebooks/09_rag_101_retrieval_systems.ipynb) | [docs/09](docs/09-rag.md) |
+
+Every notebook except 5 is saved with its outputs and charts, so you can read it on GitHub without running anything. Notebook 5 needs a Groq key; notebook 9 works without one in offline mode.
+
+The course files for notebooks 7, 8 and 9 were empty templates, so the lesson code in those three is mine, following the course outline. Each one says so at the top.
 
 ## How the bricks fit together
 
 ```
-my routine ──► Brick 1: P(activity), P(next | current) ─┐
-my profile ──► Brick 2: tokens ─► embeddings ───────────┤
-                                                        ├─► Brick 4: system instruction ─► Brick 5: Groq API ─► reply
-conversation ► Brick 3: attention over the context ─────┘        (role, knowledge,           (+ history = memory)
-                                                                  constraints, tone)
+                       ┌─ Brick 1: routine as probabilities ─┐
+my profile + routine ──┤                                      ├─► Brick 4: system instruction (pinned)
+                       └─ Brick 2: profile text ──────────────┘                │
+                                                                               ▼
+twin/notes.md ─► Brick 6: split ─► Brick 8: embed ─► Brick 9: retrieve ─► CONTEXT ─┐
+                                                                                   ├─► Brick 5: Groq ─► reply
+conversation ─► Brick 7: memory policy (recent turns + summary, within the budget) ┘   (Brick 3: attention
+                                                                                         over the whole prompt)
 ```
 
 ## Try the twin
 
-In Colab: open notebook 5, click the key icon (Secrets), add `GROQ_API_KEY` with a free key from [console.groq.com](https://console.groq.com), then run all cells.
+In Colab: open notebook 5 or 9, click the key icon (Secrets), add `GROQ_API_KEY` with a free key from [console.groq.com](https://console.groq.com), then run all cells.
 
 On your own machine:
 
 ```bash
 pip install -r requirements.txt
+python twin/digital_twin.py --offline --ask "What is HatuaCare?"   # no key needed: shows retrieved notes + prompt
 export GROQ_API_KEY=your_key_here
-python twin/digital_twin.py                 # chat; /reset starts over, /quit leaves
-python twin/digital_twin.py --show-prompt   # see the system instruction, no key needed
+python twin/digital_twin.py --ask "What is HatuaCare?"
+python twin/digital_twin.py          # chat; /memory shows the memory, /reset starts over, /quit leaves
 ```
 
-The twin reads its profile and routine from [`twin/profile.json`](twin/profile.json). The routine there is a sample two-week pattern, so swap in real days to make the predictions mine.
+What the twin knows lives in two files: [`twin/notes.md`](twin/notes.md) (facts it retrieves) and [`twin/profile.json`](twin/profile.json) (profile and routine). The routine is a sample two-week pattern, so swap in real days.
 
 ## Repo layout
 
 ```
-notebooks/   the five completed Colab notebooks
-docs/        what each notebook teaches, what I built, and my answers
-twin/        the standalone twin (digital_twin.py + profile.json)
+notebooks/   the completed Colab notebooks (01-05 week 1, 06-09 week 2)
+docs/        what each notebook teaches, what I built, results and my answers
+twin/        the twin: digital_twin.py, notes.md, profile.json
 ```
 
 ## Credits
 
-The original notebooks come from [techatatf/weekOne](https://github.com/techatatf/weekOne) (ATF Challenge, Week 1: LLM Foundations for Digital Twins). The completed exercises, challenge projects, extra sections and the `twin/` script are my own work on top of them.
+The original notebooks come from [techatatf/weekOne](https://github.com/techatatf/weekOne) and [techatatf/weekTwo](https://github.com/techatatf/weekTwo) (ATF Challenge). The completed exercises, challenge projects, extra sections, the lessons in notebooks 7 to 9 and the `twin/` code are my own work on top of them.
 
 Never commit an API key. Keys belong in Colab Secrets or an environment variable, and `.env` is in `.gitignore`.
